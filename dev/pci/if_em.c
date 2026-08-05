@@ -1684,8 +1684,7 @@ em_legacy_irq_quirk_spt(struct em_softc *sc)
 	uint32_t	reg;
 
 	/* Legacy interrupt: SPT needs a quirk. */
-	if (sc->hw.mac_type != em_pch_spt && sc->hw.mac_type != em_pch_cnp &&
-	    sc->hw.mac_type != em_pch_tgp && sc->hw.mac_type != em_pch_adp) 
+	if (sc->hw.mac_type < em_pch_spt)
 		return;
 	if (sc->legacy_irq == 0)
 		return;

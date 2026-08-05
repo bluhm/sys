@@ -88,11 +88,7 @@ typedef enum {
     em_num_macs
 } em_mac_type;
 
-#define IS_ICH8(t) \
-	(t == em_ich8lan || t == em_ich9lan || t == em_ich10lan || \
-	 t == em_pchlan || t == em_pch2lan || t == em_pch_lpt || \
-	 t == em_pch_spt || t == em_pch_cnp || t == em_pch_tgp || \
-	 t == em_pch_adp)
+#define IS_ICH8(t)	(t >= em_ich8lan)
 
 typedef enum {
     em_eeprom_uninitialized = 0,
