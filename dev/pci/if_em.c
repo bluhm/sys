@@ -513,6 +513,7 @@ em_attach(struct device *parent, struct device *self, void *aux)
 		case em_pch_cnp:
 		case em_pch_tgp:
 		case em_pch_adp:
+		case em_pch_mtp:
 		case em_80003es2lan:
 			/* 9K Jumbo Frame size */
 			sc->hw.max_frame_size = 9234;
@@ -929,6 +930,7 @@ em_init(void *arg)
 	case em_pch_cnp:
 	case em_pch_tgp:
 	case em_pch_adp:
+	case em_pch_mtp:
 		pba = E1000_PBA_26K;
 		break;
 	default:

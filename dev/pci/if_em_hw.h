@@ -85,6 +85,7 @@ typedef enum {
     em_pch_cnp,
     em_pch_tgp,
     em_pch_adp,
+    em_pch_mtp,
     em_num_macs
 } em_mac_type;
 
