@@ -102,6 +102,7 @@
 #include <machine/tss.h>
 #include <machine/ghcb.h>
 #include <machine/kexec.h>
+#include <machine/snp.h>
 
 #include <dev/isa/isareg.h>
 #include <dev/ic/i8042reg.h>
@@ -1341,6 +1342,7 @@ void
 cpu_init_early_vctrap(paddr_t addr)
 {
 	struct region_descriptor region;
+	uint64_t request, resp;
 
 	extern void Xvctrap_early(void);
 
@@ -1360,8 +1362,19 @@ cpu_init_early_vctrap(paddr_t addr)
 	    GSEL(GCODE_SEL, SEL_KPL));
 	cpu_init_idt();
 
-	/* Tell the hypervisor about our GHCB. */
-	ghcb_paddr = addr;
+	/* For SEV-SNP we have to register GHCB. */
+	if (ISSET(cpu_sev_guestmode, SEV_STAT_SNP_ACTIVE)) {
+		request = (addr & PG_FRAME) | MSR_PROTO_REGISTER_GHCB_PA_REQ;
+		wrmsr(MSR_SEV_GHCB, request);
+		vmgexit();
+		resp = rdmsr(MSR_SEV_GHCB);
+		if (((resp & ~PG_FRAME) != MSR_PROTO_REGISTER_GHCB_PA_RESP) ||
+		    ((resp & PG_FRAME) != (addr & PG_FRAME)))
+			panic("failed to register GHCB");
+	}
+
+	/* Tell vmm(4) about our GHCB. */
+	ghcb_paddr = addr & PG_FRAME;
 	ghcb_vaddr = addr + KERNBASE;
 	memset((void *)ghcb_vaddr, 0, 2 * PAGE_SIZE);
 	wrmsr(MSR_SEV_GHCB, ghcb_paddr);
@@ -1730,6 +1743,7 @@ init_x86_64(paddr_t first_avail)
 #endif
 		uvm_page_physload(atop(seg_start), atop(seg_end),
 		    atop(seg_start), atop(seg_end), 0);
+		snp_claim_early(seg_start, seg_end);
 	}
 
 	/*
@@ -1746,8 +1760,12 @@ init_x86_64(paddr_t first_avail)
 #endif
 			uvm_page_physload(atop(seg_start), atop(seg_end),
 			    atop(seg_start), atop(seg_end), 0);
+			snp_claim_early(seg_start, seg_end);
 		}
 	}
+
+	/* SEV-SNP: Claim ISA hole. */
+	snp_claim_early(IOM_BEGIN, IOM_END);
 
 #if DEBUG_MEMLOAD
 	printf("avail_start = 0x%lx\n", avail_start);

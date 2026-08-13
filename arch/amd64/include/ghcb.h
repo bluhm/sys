@@ -42,6 +42,19 @@
 
 #define GHCB_MAX			0xFFF
 
+#endif	/* !_LOCORE */
+
+/* Definitions used with the MSR protocol */
+#define MSR_PROTO_CPUID_REQ			0x4
+#define MSR_PROTO_CPUID_RESP			0x5
+#define MSR_PROTO_PREFERRED_GHCB_PA_REQ		0x10
+#define MSR_PROTO_PREFERRED_GHCB_PA_RESP	0x11
+#define MSR_PROTO_REGISTER_GHCB_PA_REQ		0x12
+#define MSR_PROTO_REGISTER_GHCB_PA_RESP		0x13
+#define MSR_PROTO_TERMINATION_REQ		0x100
+
+#ifndef _LOCORE
+
 struct ghcb_sa {
 	uint8_t			v_pad0[0xcb];		/* 000h-0CAh */
 	uint8_t			v_cpl;			/* 0CBh */
@@ -102,14 +115,22 @@ struct ghcb_sync {
 	int			sz_c;
 	int			sz_d;
 };
-#endif /* !_LOCORE */
 
-/* Definitions used with the MSR protocol */
-#define MSR_PROTO_CPUID_REQ	0x4
-#define MSR_PROTO_CPUID_RESP	0x5
-#define MSR_PROTO_TERMINATE	0x100
+struct ghcb_psc {
+	struct {
+		uint16_t	cur_entry;
+		uint16_t	end_entry;
+		uint32_t	reserved;
+	} psc_hdr;
 
-#ifndef _LOCORE
+	struct {
+		uint64_t	cur_page:12;
+		uint64_t	gfn:40;
+		uint64_t	operation:4;
+		uint64_t	pagesize:1;
+		uint64_t	reserved:7;
+	} psc_entry;
+};
 
 extern vaddr_t ghcb_vaddr;
 extern paddr_t ghcb_paddr;
@@ -129,6 +150,7 @@ int	ghcb_valbm_isset(uint8_t *, int);
 int	ghcb_verify_bm(uint8_t *, uint8_t *);
 int	ghcb_valid(struct ghcb_sa *);
 int	ghcb_empty(struct ghcb_sa *);
+int	ghcb_psc_vmgexit(struct ghcb_psc *, size_t);
 
 void	ghcb_sync_val(int, int, struct ghcb_sync *);
 void	ghcb_sync_out(struct trapframe *, const struct ghcb_extra_regs *,
