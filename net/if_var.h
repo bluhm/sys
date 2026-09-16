@@ -278,7 +278,7 @@ struct ifmaddr {
 	TAILQ_ENTRY(ifmaddr)	 ifma_list;	/* [m] Per-interface list */
 	struct sockaddr		*ifma_addr;	/* [I] Protocol address */
 	struct refcnt		 ifma_refcnt;	/* Count of references */
-	unsigned int		 ifma_ifidx;	/* [I] Index of the interface */
+	unsigned int		 ifma_ifidx;	/* [N] Index of the interface */
 };
 
 /*

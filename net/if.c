@@ -128,6 +128,7 @@
 void	if_attachsetup(struct ifnet *);
 void	if_attach_common(struct ifnet *);
 void	if_remove(struct ifnet *);
+void	if_detachmulti(struct ifnet *);
 int	if_createrdomain(int, struct ifnet *);
 int	if_setrdomain(struct ifnet *, int);
 void	if_slowtimo(void *);
@@ -1258,6 +1259,27 @@ if_detachhook_del(struct ifnet *ifp, struct task *t)
 }
 
 /*
+ * Unlink the multicast records we have. Sockets outlive the interface
+ * they joined a group on and still reach these through imo_membership,
+ * so they cannot be freed here, but they must not stay linked into an
+ * ifnet that is about to be freed.
+ */
+void
+if_detachmulti(struct ifnet *ifp)
+{
+	struct ifmaddr *ifma;
+
+	NET_ASSERT_LOCKED_EXCLUSIVE();
+
+	rw_enter_write(&ifp->if_maddrlock);
+	while ((ifma = TAILQ_FIRST(&ifp->if_maddrlist)) != NULL) {
+		ifma->ifma_ifidx = 0;
+		TAILQ_REMOVE(&ifp->if_maddrlist, ifma, ifma_list);
+	}
+	rw_exit_write(&ifp->if_maddrlock);
+}
+
+/*
  * Detach an interface from everything in the kernel.  Also deallocate
  * private resources.
  */
@@ -1306,6 +1328,7 @@ if_detach(struct ifnet *ifp)
 #ifdef MROUTING
 	vif_delete(ifp);
 #endif
+	if_detachmulti(ifp);
 	in_ifdetach(ifp);
 #ifdef INET6
 	in6_ifdetach(ifp);
@@ -2103,6 +2126,7 @@ if_setrdomain(struct ifnet *ifp, int rdomain)
 #ifdef MROUTING
 		vif_delete(ifp);
 #endif
+		/* keep multicast address list, sockets reference them */
 		in_ifdetach(ifp);
 #ifdef INET6
 		in6_ifdetach(ifp);
