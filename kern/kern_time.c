@@ -861,7 +861,8 @@ int
 ppsratecheck(struct timeval *lasttime, int *curpps, int maxpps)
 {
 	struct timeval tv, delta;
-	int rv;
+	int rv, step;
+	static uint32_t rand, bits;
 
 	microuptime(&tv);
 
@@ -890,9 +891,20 @@ ppsratecheck(struct timeval *lasttime, int *curpps, int maxpps)
 	else
 		rv = 0;
 
+	if (bits == 0) {
+		rand = arc4random();
+		bits = 8 * sizeof(rand);
+	}
+	/*
+	 * should be 0, 1, 2; but 3 is not uniform random value
+	 * use 0, 1, 2, 3; so in average increment 1.5 per run
+	 */
+	step = rand & 3;
+	rand >>= 2;
+	bits -= 2;
 	/* be careful about wrap-around */
-	if (*curpps + 1 > *curpps)
-		*curpps = *curpps + 1;
+	if (*curpps + step > *curpps)
+		*curpps = *curpps + step;
 
 	mtx_leave(&ppsratecheck_mtx);
 
