@@ -3520,7 +3520,6 @@ syn_cache_get(struct sockaddr *src, struct sockaddr *dst, struct tcphdr *th,
 	struct socket *listenso;
 	struct inpcb *inp, *listeninp;
 	struct tcpcb *tp = NULL;
-	u_int rtableid;
 
 	NET_ASSERT_LOCKED();
 
@@ -3597,17 +3596,7 @@ syn_cache_get(struct sockaddr *src, struct sockaddr *dst, struct tcphdr *th,
 	}
 
 	/* inherit rtable from listening socket */
-	rtableid = sc->sc_rtableid;
-#if NPF > 0
-	if (m->m_pkthdr.pf.flags & PF_TAG_DIVERTED) {
-		struct pf_divert *divert;
-
-		divert = pf_find_divert(m);
-		KASSERT(divert != NULL);
-		rtableid = divert->rdomain;
-	}
-#endif
-	if (in_pcbset_addr(inp, src, dst, rtableid))
+	if (in_pcbset_addr(inp, src, dst, sc->sc_rtableid))
 		goto resetandabort;
 
 	/*

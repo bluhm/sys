@@ -498,8 +498,8 @@ tcp_timer_keep(void *arg)
 		 * correspondent TCP to respond.
 		 */
 		tcpstat_inc(tcps_keepprobe);
-		tcp_respond(tp, mtod(tp->t_template, caddr_t),
-		    NULL, tp->rcv_nxt, tp->snd_una - 1, 0, 0, now);
+		tcp_respond(tp, mtod(tp->t_template, caddr_t), NULL,
+		    tp->rcv_nxt, tp->snd_una - 1, 0, inp->inp_rtableid, now);
 		TCP_TIMER_ARM(tp, TCPT_KEEP, keepintvl);
 	} else
 		TCP_TIMER_ARM(tp, TCPT_KEEP, atomic_load_int(&tcp_keepidle));
