@@ -7740,14 +7740,14 @@ pf_walk_header(struct pf_pdesc *pd, struct ip *h, u_short *reason)
 		CLR(pd->badopts, PF_OPT_ROUTER_ALERT);
 	}
 	/* stop walking over non initial fragments */
-	if ((h->ip_off & htons(IP_OFFMASK)) != 0)
+	if (h->ip_off & htons(IP_OFFMASK))
 		return (PF_PASS);
 
 	for (hdr_cnt = 0; hdr_cnt < pf_hdr_limit; hdr_cnt++) {
 		switch (pd->proto) {
 		case IPPROTO_AH:
 			/* fragments may be short */
-			if ((h->ip_off & htons(IP_MF | IP_OFFMASK)) != 0 &&
+			if ((h->ip_off & htons(IP_MF | IP_OFFMASK)) &&
 			    end < pd->off + sizeof(ext))
 				return (PF_PASS);
 			if (!pf_pull_hdr(pd->m, pd->off, &ext, sizeof(ext),
@@ -7757,8 +7757,7 @@ pf_walk_header(struct pf_pdesc *pd, struct ip *h, u_short *reason)
 			}
 			extlen = (ext.ip6e_len + 2) * 4;
 			if (end < pd->off + extlen) {
-				if ((h->ip_off & htons(IP_MF | IP_OFFMASK))
-				    != 0)
+				if (h->ip_off & htons(IP_MF | IP_OFFMASK))
 					return (PF_PASS);
 				DPFPRINTF(LOG_NOTICE, "IP long exthdr");
 				REASON_SET(reason, PFRES_SHORT);
@@ -7901,7 +7900,7 @@ pf_walk_header6(struct pf_pdesc *pd, struct ip6_hdr *h, u_short *reason)
 				return (PF_DROP);
 			}
 			/* stop walking over non initial fragments */
-			if (ntohs((frag.ip6f_offlg & IP6F_OFF_MASK)) != 0) {
+			if (frag.ip6f_offlg & IP6F_OFF_MASK) {
 				pd->fragoff = pd->off;
 				return (PF_PASS);
 			}
