@@ -1817,7 +1817,7 @@ trimthenstep6:
 
 					soisdisconnected(so);
 					maxidle = TCPTV_KEEPCNT *
-					    atomic_load_int(&tcp_keepidle);
+					    atomic_load_int(&tcp_keepintvl);
 					TCP_TIMER_ARM(tp, TCPT_2MSL, maxidle);
 				}
 				tp->t_state = TCPS_FIN_WAIT_2;

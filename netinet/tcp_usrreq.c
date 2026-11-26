@@ -1116,7 +1116,7 @@ tcp_usrclosed(struct tcpcb *tp)
 			int maxidle;
 
 			maxidle = TCPTV_KEEPCNT *
-			    atomic_load_int(&tcp_keepidle);
+			    atomic_load_int(&tcp_keepintvl);
 			TCP_TIMER_ARM(tp, TCPT_2MSL, maxidle);
 		}
 	}
