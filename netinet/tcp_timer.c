@@ -532,6 +532,7 @@ tcp_timer_2msl(void *arg)
 	maxidle = TCPTV_KEEPCNT * keepintvl;
 	now = tcp_now();
 	if (tp->t_state != TCPS_TIME_WAIT &&
+	    (so->so_state & SS_NOFDREF) == 0 &&
 	    ((maxidle == 0) || ((now - tp->t_rcvtime) <= maxidle)))
 		TCP_TIMER_ARM(tp, TCPT_2MSL, keepintvl);
 	else
