@@ -1,4 +1,4 @@
-/*	$OpenBSD: tcp_input.c,v 1.473 2026/11/23 21:14:53 jan Exp $	*/
+/*	$OpenBSD: tcp_input.c,v 1.474 2026/11/27 10:21:30 bluhm Exp $	*/
 /*	$NetBSD: tcp_input.c,v 1.23 1996/02/13 23:43:44 christos Exp $	*/
 
 /*
