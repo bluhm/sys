@@ -34,6 +34,7 @@
 
 #include <sys/param.h>
 #include <sys/systm.h>
+#include <sys/file.h>
 #include <sys/malloc.h>
 #include <sys/mbuf.h>
 #include <sys/protosw.h>
@@ -42,12 +43,14 @@
 #include <sys/socketvar.h>
 #include <sys/signalvar.h>
 #include <sys/pool.h>
+#include <sys/atomic.h>
 
 /*
  * Primitive routines for operating on sockets and socket buffers
  */
 
 u_long sb_max = SB_MAX;		/* [I] patchable */
+static u_int soqueued;
 
 extern struct pool mclpools[];
 extern struct pool mbpool;
@@ -111,7 +114,10 @@ soisconnected(struct socket *so)
 			return;
 		}
 
-		soqremque(so, 0);
+		/* Move queues without releasing the global reservation. */
+		head->so_q0len--;
+		TAILQ_REMOVE(&head->so_q0, so, so_qe);
+		so->so_onq = NULL;
 		soqinsque(head, so, 1);
 		sorwakeup(head);
 		wakeup_one(&head->so_timeo);
@@ -226,6 +232,10 @@ sonewconn(struct socket *head, int connstatus, int wait)
 
 	sigio_copy(&so->so_sigio, &head->so_sigio);
 
+	if (atomic_inc_int_nv(&soqueued) > atomic_load_int(&maxfiles)) {
+		atomic_dec_int(&soqueued);
+		goto fail;
+	}
 	soqinsque(head, so, soqueue);
 	if (pru_attach(so, 0, wait) != 0) {
 		soqremque(so, soqueue);
@@ -288,6 +298,7 @@ soqremque(struct socket *so, int q)
 	TAILQ_REMOVE(so->so_onq, so, so_qe);
 	so->so_onq = NULL;
 	so->so_head = NULL;
+	atomic_dec_int(&soqueued);
 	return (1);
 }
 
