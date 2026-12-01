@@ -114,11 +114,7 @@ soisconnected(struct socket *so)
 			return;
 		}
 
-		/* Move queues without releasing the global reservation. */
-		head->so_q0len--;
-		TAILQ_REMOVE(&head->so_q0, so, so_qe);
-		so->so_onq = NULL;
-		soqinsque(head, so, 1);
+		soqmovque(so, 1);
 		sorwakeup(head);
 		wakeup_one(&head->so_timeo);
 
@@ -232,11 +228,8 @@ sonewconn(struct socket *head, int connstatus, int wait)
 
 	sigio_copy(&so->so_sigio, &head->so_sigio);
 
-	if (atomic_inc_int_nv(&soqueued) > atomic_load_int(&maxfiles)) {
-		atomic_dec_int(&soqueued);
+	if (soqinsque(head, so, soqueue) == 0)
 		goto fail;
-	}
-	soqinsque(head, so, soqueue);
 	if (pru_attach(so, 0, wait) != 0) {
 		soqremque(so, soqueue);
 		goto fail;
@@ -259,13 +252,18 @@ fail:
 	return (NULL);
 }
 
-void
+int
 soqinsque(struct socket *head, struct socket *so, int q)
 {
 	soassertlocked(head);
 	soassertlocked(so);
 
 	KASSERT(so->so_onq == NULL);
+
+	if (atomic_inc_int_nv(&soqueued) > atomic_load_int(&maxfiles)) {
+		atomic_dec_int(&soqueued);
+		return (0);
+	}
 
 	so->so_head = head;
 	if (q == 0) {
@@ -276,6 +274,7 @@ soqinsque(struct socket *head, struct socket *so, int q)
 		so->so_onq = &head->so_q;
 	}
 	TAILQ_INSERT_TAIL(so->so_onq, so, so_qe);
+	return (1);
 }
 
 int
@@ -300,6 +299,30 @@ soqremque(struct socket *so, int q)
 	so->so_head = NULL;
 	atomic_dec_int(&soqueued);
 	return (1);
+}
+
+/* Move queues without releasing the global reservation. */
+void
+soqmovque(struct socket *so, int q)
+{
+	struct socket *head = so->so_head;
+
+	soassertlocked(so);
+	soassertlocked(head);
+
+	TAILQ_REMOVE(so->so_onq, so, so_qe);
+	if (q == 0) {
+		KASSERT(so->so_onq == &head->so_q);
+		head->so_qlen--;
+		head->so_q0len++;
+		so->so_onq = &head->so_q0;
+	} else {
+		KASSERT(so->so_onq == &head->so_q0);
+		head->so_q0len--;
+		head->so_qlen++;
+		so->so_onq = &head->so_q;
+	}
+	TAILQ_INSERT_TAIL(so->so_onq, so, so_qe);
 }
 
 /*

@@ -258,8 +258,9 @@ void	soisdisconnected(struct socket *);
 void	soisdisconnecting(struct socket *);
 int	solisten(struct socket *, int);
 struct socket *sonewconn(struct socket *, int, int);
-void	soqinsque(struct socket *, struct socket *, int);
+int	soqinsque(struct socket *, struct socket *, int);
 int	soqremque(struct socket *, int);
+void	soqmovque(struct socket *, int);
 int	soreceive(struct socket *, struct mbuf **, struct uio *,
 	    struct mbuf **, struct mbuf **, int *, socklen_t);
 int	soreserve(struct socket *, u_long, u_long);
