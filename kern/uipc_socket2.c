@@ -50,7 +50,7 @@
  */
 
 u_long sb_max = SB_MAX;		/* [I] patchable */
-static u_int soqueued;
+u_int soqueued;			/* [a] global queue entries are limited */
 
 extern struct pool mclpools[];
 extern struct pool mbpool;
