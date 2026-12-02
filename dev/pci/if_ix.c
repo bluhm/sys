@@ -2683,6 +2683,8 @@ ixgbe_tx_offload(struct mbuf *mp, uint32_t *vlan_macip_lens,
 		if (ext.tcp && mp->m_pkthdr.ph_mss > 0) {
 			uint32_t thlen, outlen;
 
+			ether_tso_cksum(&ext, 0);
+
 			thlen = ext.tcphlen;
 
 			outlen = mp->m_pkthdr.ph_mss;

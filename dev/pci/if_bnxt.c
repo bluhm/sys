@@ -1626,6 +1626,8 @@ bnxt_start(struct ifqueue *ifq)
 
 			ether_extract_headers(m, &ext);
 			if (ext.tcp && m->m_pkthdr.ph_mss > 0) {
+				ether_tso_cksum(&ext, 0);
+
 				lflags |= TX_BD_LONG_LFLAGS_LSO;
 				hdrsize = sizeof(*ext.eh);
 				if (ext.ip4 || ext.ip6)

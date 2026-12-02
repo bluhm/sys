@@ -229,6 +229,7 @@ divert_packet(struct mbuf *m, int dir, u_int16_t divert_port)
 		 * Calculate IP and protocol checksums for outbound packet
 		 * diverted to userland.  pf rule diverts before cksum offload.
 		 */
+		CLR(m->m_pkthdr.csum_flags, M_TCP_TSO);
 		in_hdr_cksum_out(m, NULL);
 		in_proto_cksum_out(m, NULL);
 	}

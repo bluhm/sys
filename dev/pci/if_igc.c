@@ -2099,6 +2099,8 @@ igc_tx_ctx_setup(struct igc_txring *txr, struct mbuf *mp, int prod,
 		if (ext.tcp && mp->m_pkthdr.ph_mss > 0) {
 			uint32_t hdrlen, thlen, paylen, outlen;
 
+			ether_tso_cksum(&ext, 0);
+
 			thlen = ext.tcphlen;
 
 			outlen = mp->m_pkthdr.ph_mss;

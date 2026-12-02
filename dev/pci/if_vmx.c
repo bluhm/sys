@@ -1622,6 +1622,8 @@ vmxnet3_tx_offload(struct vmxnet3_txdesc *sop, struct mbuf *m)
 	if (ext.ip4)
 		ext.ip4->ip_sum = 0;
 
+	ether_tso_cksum(&ext, 0);
+
 	hdrlen += ext.tcphlen;
 	hdrlen &= VMXNET3_TX_HLEN_M;
 

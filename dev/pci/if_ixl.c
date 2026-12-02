@@ -2822,6 +2822,8 @@ ixl_tx_setup_offload(struct mbuf *m0, struct ixl_tx_ring *txr,
 			struct ixl_tx_desc *ring, *txd;
 			uint64_t cmd = 0, paylen, outlen;
 
+			ether_tso_cksum(&ext, 0);
+
 			hlen += ext.tcphlen;
 
 			/*

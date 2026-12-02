@@ -2478,6 +2478,8 @@ em_tso_setup(struct em_queue *que, struct mbuf *mp, u_int head,
 
 	vlan_macip_lens |= (sizeof(*ext.eh) << E1000_ADVTXD_MACLEN_SHIFT);
 
+	ether_tso_cksum(&ext, 0);
+
 	if (ext.ip4) {
 		type_tucmd_mlhl |= E1000_ADVTXD_TUCMD_IPV4;
 		*olinfo_status |= E1000_TXD_POPTS_IXSM << 8;

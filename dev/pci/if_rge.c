@@ -2015,6 +2015,8 @@ rge_tx_offload(struct rge_softc *sc, struct mbuf *m, uint32_t *cflags,
 
 		if (ext.tcp && m->m_pkthdr.ph_mss > 0 &&
 		    hdrlen <= RGE_TDCMDSTS_TCPHO_MAX) {
+			ether_tso_cksum(&ext, 0);
+
 			*tflags = hdrlen << RGE_TDCMDSTS_TCPHO_SHIFT;
 			outlen = MIN(m->m_pkthdr.ph_mss, RGE_TDEXTSTS_MAX_MSS);
 			*cflags |= outlen << RGE_TDEXTSTS_MSS_SHIFT;

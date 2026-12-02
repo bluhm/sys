@@ -1987,6 +1987,8 @@ iavf_tx_offload(struct mbuf *m, struct iavf_tx_ring *txr, unsigned int prod)
 			struct iavf_tx_desc *ring, *txd;
 			uint64_t cmd = 0, paylen, outlen;
 
+			ether_tso_cksum(&ext, 0);
+
 			hlen += ext.tcphlen;
 
 			/*

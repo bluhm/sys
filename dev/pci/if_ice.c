@@ -14073,6 +14073,8 @@ ice_start(struct ifqueue *ifq)
 				m_freem(m);
 				continue;
 			}
+
+			ether_tso_cksum(&ext, 0);
 		}
 
 		txm = &txq->tx_map[prod];

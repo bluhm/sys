@@ -1273,6 +1273,21 @@ ether_extract_headers(struct mbuf *m0, struct ether_extracted *ext)
 	    ext->iplen, ext->iphlen, ext->tcphlen, ext->paylen);
 }
 
+/* Most interfaces require a pseudo checksum w/o length for TSO. */
+void
+ether_tso_cksum(struct ether_extracted *ext, uint32_t len)
+{
+	if (ext->ip4) {
+		ext->tcp->th_sum = in_cksum_phdr(ext->ip4->ip_src.s_addr,
+		    ext->ip4->ip_dst.s_addr, htonl(len + ext->ip4->ip_p));
+#ifdef INET6
+	} else if (ext->ip6) {
+		ext->tcp->th_sum = in6_cksum_phdr(&ext->ip6->ip6_src,
+		    &ext->ip6->ip6_dst, htonl(len), htonl(ext->ip6->ip6_nxt));
+#endif
+	}
+}
+
 struct mbuf *
 ether_offload_ifcap(struct ifnet *ifp, struct mbuf *m)
 {

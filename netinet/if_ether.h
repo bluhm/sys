@@ -313,6 +313,7 @@ struct ether_extracted {
 };
 
 void ether_extract_headers(struct mbuf *, struct ether_extracted *);
+void ether_tso_cksum(struct ether_extracted *, uint32_t);
 struct mbuf *ether_offload_ifcap(struct ifnet *, struct mbuf *);
 
 /*
