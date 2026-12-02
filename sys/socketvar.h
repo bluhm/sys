@@ -1,4 +1,4 @@
-/*	$OpenBSD: socketvar.h,v 1.161 2026/06/11 12:50:52 bluhm Exp $	*/
+/*	$OpenBSD: socketvar.h,v 1.162 2026/12/02 14:55:43 bluhm Exp $	*/
 /*	$NetBSD: socketvar.h,v 1.18 1996/02/09 18:25:38 christos Exp $	*/
 
 /*-
