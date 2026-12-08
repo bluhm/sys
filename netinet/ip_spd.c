@@ -1,4 +1,4 @@
-/* $OpenBSD: ip_spd.c,v 1.123 2026/10/10 19:06:34 miod Exp $ */
+/* $OpenBSD: ip_spd.c,v 1.124 2026/12/08 12:40:34 bluhm Exp $ */
 /*
  * The author of this code is Angelos D. Keromytis (angelos@cis.upenn.edu)
  *
