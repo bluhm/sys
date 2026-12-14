@@ -1,4 +1,4 @@
-/*	$OpenBSD: usb.c,v 1.135 2026/11/08 08:42:55 miod Exp $	*/
+/*	$OpenBSD: usb.c,v 1.136 2026/12/12 14:51:04 armani Exp $	*/
 /*	$NetBSD: usb.c,v 1.77 2003/01/01 00:10:26 thorpej Exp $	*/
 
 /*
@@ -845,6 +845,9 @@ usb_explore(void *v)
 			explore_pending--;
 		config_pending_decr();
 		sc->sc_bus->flags &= ~(USB_BUS_CONFIG_PENDING);
+
+		/* Explore again for the changes seen during the first one. */
+		usb_add_task(sc->sc_bus->root_hub, &sc->sc_explore_task);
 	}
 }
 

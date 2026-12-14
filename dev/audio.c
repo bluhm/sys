@@ -1,4 +1,4 @@
-/*	$OpenBSD: audio.c,v 1.215 2026/12/04 08:21:58 ratchov Exp $	*/
+/*	$OpenBSD: audio.c,v 1.217 2026/12/08 07:29:56 armani Exp $	*/
 /*
  * Copyright (c) 2015 Alexandre Ratchov <alex@caoua.org>
  *
@@ -378,7 +378,7 @@ void
 audio_buf_wcommit(struct audio_buf *buf, size_t count)
 {
 #ifdef AUDIO_DEBUG
-	if (count > (buf->klen - buf->used)) {
+	if (count > (buf->ulen - buf->used)) {
 		panic("audio_buf_wcommit: bad count = %zu, "
 		    "start = %zu, used = %zu", count, buf->start, buf->used);
 	}
@@ -1368,7 +1368,7 @@ audio_activate(struct device *self, int act)
 				audio_fill_sil(sc, sc->play.data, sc->play.klen);
 			}
 			if (sc->mode & AUMODE_RECORD) {
-				sc->rec.start = sc->rec.ulen - sc->rec.used;
+				sc->rec.start = sc->rec.klen - sc->rec.used;
 				audio_fill_sil(sc, sc->rec.data, sc->rec.klen);
 			}
 			if (sc->active)

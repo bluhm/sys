@@ -1,4 +1,4 @@
-/*	$OpenBSD: utwitch.c,v 1.24 2026/10/31 09:15:11 miod Exp $ */
+/*	$OpenBSD: utwitch.c,v 1.25 2026/12/12 14:53:53 armani Exp $ */
 
 /*
  * Copyright (c) 2010 Yojiro UO <yuo@nui.org>
@@ -182,8 +182,7 @@ utwitch_detach(struct device *self, int flags)
 	if (sc->sc_sensortask != NULL)
 		sensor_task_unregister(sc->sc_sensortask);
 
-	if (sc->sc_hdev.sc_state & UHIDEV_OPEN)
-		uhidev_close(&sc->sc_hdev);
+	uhidev_close(&sc->sc_hdev);
 
 	if (sc->sc_ibuf != NULL) {
 		free(sc->sc_ibuf, M_USBDEV, sc->sc_ilen);

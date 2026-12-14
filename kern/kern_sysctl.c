@@ -1,4 +1,4 @@
-/*	$OpenBSD: kern_sysctl.c,v 1.507 2026/12/07 16:06:04 mvs Exp $	*/
+/*	$OpenBSD: kern_sysctl.c,v 1.510 2026/12/10 15:18:11 mvs Exp $	*/
 /*	$NetBSD: kern_sysctl.c,v 1.17 1996/05/20 17:49:05 mrg Exp $	*/
 
 /*-
@@ -275,6 +275,7 @@ sys_sysctl(struct proc *p, void *v, register_t *retval)
 		break;
 #ifndef SMALL_KERNEL
 	case CTL_VM:
+		dolock = 0;
 		fn = uvm_sysctl;
 		break;
 	case CTL_VFS:
@@ -597,6 +598,18 @@ kern_sysctl(int *name, u_int namelen, void *oldp, size_t *oldlenp, void *newp,
 
 		return (error);
 	}
+	case KERN_CONSDEV: {
+		dev_t dev;
+
+		KERNEL_LOCK();
+		if (cn_tab != NULL)
+			dev = cn_tab->cn_dev;
+		else
+			dev = NODEV;
+		KERNEL_UNLOCK();
+
+		return sysctl_rdstruct(oldp, oldlenp, newp, &dev, sizeof(dev));
+	}
 	case KERN_CONSBUF:
 		if ((error = suser(p)))
 			return (error);
@@ -682,6 +695,34 @@ kern_sysctl(int *name, u_int namelen, void *oldp, size_t *oldlenp, void *newp,
 			rw_enter_write(&sysctl_lock);
 			error = nmbclust_update(newval);
 			rw_exit_write(&sysctl_lock);
+		}
+
+		return (error);
+	}
+	case KERN_CACHEPCT: {
+		int oldval, newval;
+
+		oldval = newval = atomic_load_int(&bufcachepercent);
+		error = sysctl_int(oldp, oldlenp, newp, newlen, &newval);
+
+		if (error == 0 && oldval != newval) {
+			uint64_t pages;
+			int pgs;
+
+			if (newval > 90 || newval < 5) {
+				return (EINVAL);
+			}
+
+			KERNEL_LOCK();
+
+			atomic_store_int(&bufcachepercent, newval);
+
+			pages = uvm_pagecount(&no_constraint);
+			pgs = (uint64_t)bufcachepercent * pages / 100;
+			bufadjust(pgs); /* adjust bufpages */
+			bufhighpages = bufpages; /* set high water mark */
+
+			KERNEL_UNLOCK();
 		}
 
 		return (error);
@@ -822,37 +863,7 @@ int
 kern_sysctl_locked(int *name, u_int namelen, void *oldp, size_t *oldlenp,
     void *newp, size_t newlen, struct proc *p)
 {
-	dev_t dev;
-
 	switch (name[0]) {
-#ifndef SMALL_KERNEL
-	case KERN_CACHEPCT: {
-		u_int64_t pages;
-		int error, opct, pgs;
-		opct = bufcachepercent;
-		error = sysctl_int(oldp, oldlenp, newp, newlen,
-		    &bufcachepercent);
-		if (error)
-			return(error);
-		if (bufcachepercent > 90 || bufcachepercent < 5) {
-			bufcachepercent = opct;
-			return (EINVAL);
-		}
-		pages = uvm_pagecount(&no_constraint);
-		if (bufcachepercent != opct) {
-			pgs = bufcachepercent * pages / 100;
-			bufadjust(pgs); /* adjust bufpages */
-			bufhighpages = bufpages; /* set high water mark */
-		}
-		return(0);
-	}
-#endif /* SMALL_KERNEL */
-	case KERN_CONSDEV:
-		if (cn_tab != NULL)
-			dev = cn_tab->cn_dev;
-		else
-			dev = NODEV;
-		return sysctl_rdstruct(oldp, oldlenp, newp, &dev, sizeof(dev));
 	case KERN_UTC_OFFSET:
 		return (sysctl_utc_offset(oldp, oldlenp, newp, newlen));
 	default:

@@ -1,4 +1,4 @@
-/*	$OpenBSD: uhid.c,v 1.92 2024/12/30 02:46:00 guenther Exp $ */
+/*	$OpenBSD: uhid.c,v 1.96 2026/12/13 18:16:55 armani Exp $ */
 /*	$NetBSD: uhid.c,v 1.57 2003/03/11 16:44:00 augustss Exp $	*/
 
 /*
@@ -66,6 +66,7 @@ int	uhiddebug = 0;
 #endif
 
 int uhid_match(struct device *, void *, void *);
+struct cfdriver *uhid_cdev_cd(const struct cdevsw *);
 
 struct cfdriver uhid_cd = { 
 	NULL, "uhid", DV_DULL 
@@ -78,25 +79,29 @@ const struct cfattach uhid_ca = {
 	uhid_detach, 
 };
 
+struct cfdriver *
+uhid_cdev_cd(const struct cdevsw *cdev)
+{
+	if (cdev->d_open == uhidopen)
+		return (&uhid_cd);
+#if NFIDO > 0
+	if (cdev->d_open == fidoopen)
+		return (&fido_cd);
+#endif
+#if NUJOY > 0
+	if (cdev->d_open == ujoyopen)
+		return (&ujoy_cd);
+#endif
+	return (NULL);
+}
+
 struct uhid_softc *
 uhid_lookup(dev_t dev)
 {
 	struct uhid_softc *sc = NULL;
-	struct cdevsw *cdev;
 	struct cfdriver *cd;
 
-	cdev = &cdevsw[major(dev)];
-	if (cdev->d_open == uhidopen)
-		cd = &uhid_cd;
-#if NFIDO > 0
-	else if (cdev->d_open == fidoopen)
-		cd = &fido_cd;
-#endif
-#if NUJOY > 0
-	else if (cdev->d_open == ujoyopen)
-    		cd = &ujoy_cd;
-#endif
-	else
+	if ((cd = uhid_cdev_cd(&cdevsw[major(dev)])) == NULL)
 		return (NULL);
 	if (UHIDUNIT(dev) < cd->cd_ndevs)
 		sc = cd->cd_devs[UHIDUNIT(dev)];
@@ -160,7 +165,7 @@ uhid_detach(struct device *self, int flags)
 
 	/* locate the major number */
 	for (maj = 0; maj < nchrdev; maj++)
-		if (cdevsw[maj].d_open == uhidopen)
+		if (uhid_cdev_cd(&cdevsw[maj]) == self->dv_cfdata->cf_driver)
 			break;
 
 	/* Nuke the vnodes for any open instances (calls close). */
@@ -190,6 +195,15 @@ uhid_intr(struct uhidev *addr, void *data, u_int len)
 	}
 #endif
 
+	/* Queue not allocated yet. */
+	if (sc->sc_q.c_cs == NULL)
+		return;
+
+	if (len != sc->sc_hdev.sc_isize ||
+	    len > sc->sc_q.c_cn - sc->sc_q.c_cc) {
+		DPRINTF(("uhid_intr: dropping report of %u bytes\n", len));
+		return;
+	}
 	(void)b_to_q(data, len, &sc->sc_q);
 
 	if (sc->sc_state & UHID_ASLP) {
@@ -210,7 +224,8 @@ int
 uhid_do_open(dev_t dev, int flag, int mode, struct proc *p)
 {
 	struct uhid_softc *sc;
-	int error;
+	struct clist q;
+	int s, error;
 
 	if ((sc = uhid_lookup(dev)) == NULL)
 		return (ENXIO);
@@ -220,16 +235,15 @@ uhid_do_open(dev_t dev, int flag, int mode, struct proc *p)
 	if (usbd_is_dying(sc->sc_hdev.sc_udev))
 		return (ENXIO);
 
-	if (sc->sc_hdev.sc_state & UHIDEV_OPEN)
-		return (EBUSY);
-
-	clalloc(&sc->sc_q, UHID_BSIZE, 0);
-
-	error = uhidev_open(&sc->sc_hdev);
-	if (error) {
-		clfree(&sc->sc_q);
+	/* Never wait for the lock, spec_close() would drop a close. */
+	error = uhidev_open_try(&sc->sc_hdev);
+	if (error)
 		return (error);
-	}
+
+	clalloc(&q, sc->sc_hdev.sc_isize * UHID_QSIZE, 0);
+	s = splusb();
+	sc->sc_q = q;
+	splx(s);
 
 	sc->sc_obuf = malloc(sc->sc_hdev.sc_osize, M_USBDEV, M_WAITOK);
 
@@ -246,9 +260,9 @@ uhidclose(dev_t dev, int flag, int mode, struct proc *p)
 
 	DPRINTF(("uhidclose: sc=%p\n", sc));
 
+	uhidev_close(&sc->sc_hdev);
 	clfree(&sc->sc_q);
 	free(sc->sc_obuf, M_USBDEV, sc->sc_hdev.sc_osize);
-	uhidev_close(&sc->sc_hdev);
 
 	return (0);
 }
@@ -258,7 +272,7 @@ uhid_do_read(struct uhid_softc *sc, struct uio *uio, int flag)
 {
 	int s;
 	int error = 0;
-	size_t length;
+	size_t length, left;
 	u_char buffer[UHID_CHUNK];
 
 	DPRINTFN(1, ("uhidread\n"));
@@ -281,20 +295,18 @@ uhid_do_read(struct uhid_softc *sc, struct uio *uio, int flag)
 		}
 	}
 	splx(s);
+	if (error)
+		return (error);
 
-	/* Transfer as many chunks as possible. */
-	while (sc->sc_q.c_cc > 0 && uio->uio_resid > 0 && !error) {
-		length = ulmin(sc->sc_q.c_cc, uio->uio_resid);
-		if (length > sizeof(buffer))
-			length = sizeof(buffer);
-
-		/* Remove a small chunk from the input queue. */
-		(void) q_to_b(&sc->sc_q, buffer, length);
-		DPRINTFN(5, ("uhidread: got %zu chars\n", length));
-
-		/* Copy the data to the user process. */
-		if ((error = uiomove(buffer, length, uio)) != 0)
-			break;
+	/* Transfer one report, dropping what doesn't fit. */
+	left = sc->sc_hdev.sc_isize;
+	while (left > 0 && sc->sc_q.c_cc > 0) {
+		length = q_to_b(&sc->sc_q, buffer,
+		    ulmin(left, sizeof(buffer)));
+		left -= length;
+		if (error == 0 && uio->uio_resid > 0)
+			error = uiomove(buffer, ulmin(length, uio->uio_resid),
+			    uio);
 	}
 
 	return (error);
@@ -387,6 +399,7 @@ uhid_do_ioctl(struct uhid_softc *sc, u_long cmd, caddr_t addr,
 	case USB_GET_REPORT:
 	case USB_SET_REPORT:
 	case USB_GET_REPORT_ID:
+	case USB_GET_INTERFACE_ID:
 	default:
 		rc = uhidev_ioctl(&sc->sc_hdev, cmd, addr, flag, p);
 		if (rc == -1)

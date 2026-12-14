@@ -1,4 +1,4 @@
-/*	$OpenBSD: uslhcom.c,v 1.10 2024/05/23 03:21:09 jsg Exp $	*/
+/*	$OpenBSD: uslhcom.c,v 1.11 2026/12/12 14:53:53 armani Exp $	*/
 
 /*
  * Copyright (c) 2015 SASANO Takayoshi <uaa@openbsd.org>
@@ -195,8 +195,7 @@ uslhcom_detach(struct device *self, int flags)
 		sc->sc_subdev = NULL;
 	}
 
-	if (sc->sc_hdev.sc_state & UHIDEV_OPEN)
-		uhidev_close(&sc->sc_hdev);
+	uhidev_close(&sc->sc_hdev);
 
 	return 0;
 }

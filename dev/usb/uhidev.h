@@ -1,4 +1,4 @@
-/*	$OpenBSD: uhidev.h,v 1.42 2026/11/02 18:15:52 thfr Exp $	*/
+/*	$OpenBSD: uhidev.h,v 1.43 2026/12/12 14:57:46 armani Exp $	*/
 /*	$NetBSD: uhidev.h,v 1.3 2002/10/08 09:56:17 dan Exp $	*/
 
 /*
@@ -55,7 +55,8 @@ struct uhidev_softc {
 	struct uhidev **sc_subdevs;
 	u_int *sc_irepsizes;
 
-	int sc_refcnt;
+	int sc_refcnt;			/* open subdevs, pipes open if > 0 */
+	struct rwlock sc_lock;		/* serializes open/close */
 
 	u_int sc_flags;
 #define UHIDEV_F_XB1	0x0001		/* Xbox One controller */
@@ -88,6 +89,7 @@ struct uhidev_attach_arg {
 int uhidev_report_type_conv(int);
 void uhidev_get_report_desc(struct uhidev_softc *, void **, int *);
 int uhidev_open(struct uhidev *);
+int uhidev_open_try(struct uhidev *);
 void uhidev_close(struct uhidev *);
 int uhidev_ioctl(struct uhidev *, u_long, caddr_t, int, struct proc *);
 int uhidev_set_report(struct uhidev_softc *, int, int, void *, int);

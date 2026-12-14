@@ -1,4 +1,4 @@
-/*	$OpenBSD: ugold.c,v 1.29 2024/07/27 17:31:49 miod Exp $   */
+/*	$OpenBSD: ugold.c,v 1.30 2026/12/12 14:53:53 armani Exp $   */
 
 /*
  * Copyright (c) 2013 Takayoshi SASANO <uaa@openbsd.org>
@@ -223,8 +223,7 @@ ugold_detach(struct device *self, int flags)
 			sensor_detach(&sc->sc_sensordev, &sc->sc_sensor[i]);
 	}
 
-	if (sc->sc_hdev.sc_state & UHIDEV_OPEN)
-		uhidev_close(&sc->sc_hdev);
+	uhidev_close(&sc->sc_hdev);
 
 	return (0);
 }

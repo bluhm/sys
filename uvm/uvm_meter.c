@@ -1,4 +1,4 @@
-/*	$OpenBSD: uvm_meter.c,v 1.56 2026/02/17 03:28:41 deraadt Exp $	*/
+/*	$OpenBSD: uvm_meter.c,v 1.59 2026/12/14 12:27:51 mvs Exp $	*/
 /*	$NetBSD: uvm_meter.c,v 1.21 2001/07/14 06:36:03 matt Exp $	*/
 
 /*
@@ -51,6 +51,13 @@
 #include <uvm/uvm_swap_encrypt.h>
 #endif
 
+
+/*
+ * Locks used to protect global data and struct members:
+ *	I	immutable after creation
+ *	M	malloc_conf_lock
+ */
+
 /*
  * The time for a process to be blocked before being very swappable.
  * This is a number of seconds which the system takes as being a non-trivial
@@ -62,13 +69,14 @@
  */
 #define	MAXSLP	20
 
-int maxslp = MAXSLP;	/* patchable ... */
+int maxslp = MAXSLP;	/* [I] patchable ... */
 
 extern struct loadavg averunnable;
 
 void uvm_total(struct vmtotal *);
 void uvmexp_read(struct uvmexp *);
 
+struct rwlock malloc_conf_lock = RWLOCK_INITIALIZER("malloc_conf_lock");
 char malloc_conf[16];
 
 #ifndef SMALL_KERNEL
@@ -76,34 +84,22 @@ char malloc_conf[16];
  * uvm_sysctl: sysctl hook into UVM system.
  */
 int
-uvm_sysctl(int *name, u_int namelen, void *oldp, size_t *oldlenp, void *newp,
-    size_t newlen, struct proc *p)
+uvm_sysctl_locked(int *name, u_int namelen, void *oldp, size_t *oldlenp,
+    void *newp, size_t newlen, struct proc *p)
 {
-	struct process *pr = p->p_p;
 	struct vmtotal vmtotals;
 	struct uvmexp uexp;
 	int rv, t;
 
 	switch (name[0]) {
-	case VM_SWAPENCRYPT:
-#ifdef UVM_SWAP_ENCRYPT
-		return (swap_encrypt_ctl(name + 1, namelen - 1, oldp, oldlenp,
-					 newp, newlen, p));
-#else
-		return (EOPNOTSUPP);
-#endif
-	default:
-		/* all sysctl names at this level are terminal */
-		if (namelen != 1)
-			return (ENOTDIR);		/* overloaded */
-		break;
+	case VM_LOADAVG: {
+		struct loadavg buf;
+
+		memcpy(&buf, &averunnable, sizeof(buf));
+
+		return (sysctl_rdstruct(oldp, oldlenp, newp,
+		    &buf, sizeof(buf)));
 	}
-
-	switch (name[0]) {
-	case VM_LOADAVG:
-		return (sysctl_rdstruct(oldp, oldlenp, newp, &averunnable,
-		    sizeof(averunnable)));
-
 	case VM_METER:
 		uvm_total(&vmtotals);
 		return (sysctl_rdstruct(oldp, oldlenp, newp, &vmtotals,
@@ -117,10 +113,13 @@ uvm_sysctl(int *name, u_int namelen, void *oldp, size_t *oldlenp, void *newp,
 	case VM_NKMEMPAGES:
 		return (sysctl_rdint(oldp, oldlenp, newp, nkmempages));
 
-	case VM_PSSTRINGS:
-		return (sysctl_rdstruct(oldp, oldlenp, newp, &pr->ps_strings,
-		    sizeof(pr->ps_strings)));
+	case VM_PSSTRINGS: {
+		struct process *pr = p->p_p;
+		vaddr_t buf = pr->ps_strings;
 
+		return (sysctl_rdstruct(oldp, oldlenp, newp,
+		    &buf, sizeof(buf)));
+	}
 	case VM_ANONMIN:
 		t = uvmexp.anonminpct;
 		rv = sysctl_int(oldp, oldlenp, newp, newlen, &t);
@@ -160,17 +159,67 @@ uvm_sysctl(int *name, u_int namelen, void *oldp, size_t *oldlenp, void *newp,
 		uvmexp.vnodemin = t * 256 / 100;
 		return rv;
 
+	default:
+		return (EOPNOTSUPP);
+	}
+	/* NOTREACHED */
+}
+
+int
+uvm_sysctl(int *name, u_int namelen, void *oldp, size_t *oldlenp,
+    void *newp, size_t newlen, struct proc *p)
+{
+	int error;
+
+	switch (name[0]) {
+	case VM_SWAPENCRYPT:
+#ifdef UVM_SWAP_ENCRYPT
+		KERNEL_LOCK();
+		error = swap_encrypt_ctl(name + 1, namelen - 1, oldp, oldlenp,
+		    newp, newlen, p);
+		KERNEL_UNLOCK();
+		return (error);
+#else
+		return (EOPNOTSUPP);
+#endif
+	default:
+		/* all sysctl names at this level are terminal */
+		if (namelen != 1)
+			return (ENOTDIR);		/* overloaded */
+		break;
+	}
+
+	switch (name[0]) {
 	case VM_MAXSLP:
 		return (sysctl_rdint(oldp, oldlenp, newp, maxslp));
 
 	case VM_USPACE:
 		return (sysctl_rdint(oldp, oldlenp, newp, USPACE));
 
-	case VM_MALLOC_CONF:
-		return (sysctl_string(oldp, oldlenp, newp, newlen,
-		    malloc_conf, sizeof(malloc_conf)));
+	case VM_MALLOC_CONF: {
+		char buf[sizeof(malloc_conf)];
+
+		rw_enter_read(&malloc_conf_lock);
+		strlcpy(buf, malloc_conf, sizeof(buf));
+		rw_exit_read(&malloc_conf_lock);
+
+		error = sysctl_string(oldp, oldlenp, newp, newlen,
+		    buf, sizeof(buf));
+
+		if (error == 0 && newp) {
+			rw_enter_write(&malloc_conf_lock);
+			strlcpy(malloc_conf, buf, sizeof(malloc_conf));
+			rw_exit_write(&malloc_conf_lock);
+		}
+
+		return (error);
+	}
 	default:
-		return (EOPNOTSUPP);
+		KERNEL_LOCK();
+		error = uvm_sysctl_locked(name, namelen, oldp, oldlenp,
+		    newp, newlen, p);
+		KERNEL_UNLOCK();
+		return (error);
 	}
 	/* NOTREACHED */
 }

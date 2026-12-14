@@ -1,4 +1,4 @@
-/*	$OpenBSD: uoakv.c,v 1.18 2024/05/23 03:21:09 jsg Exp $   */
+/*	$OpenBSD: uoakv.c,v 1.19 2026/12/12 14:53:53 armani Exp $   */
 
 /*
  * Copyright (c) 2012 Yojiro UO <yuo@nui.org>
@@ -209,8 +209,7 @@ uoakv_detach(struct device *self, int flags)
 	if (sc->sc_sensortask != NULL)
 		sensor_task_unregister(sc->sc_sensortask);
 
-	if (sc->sc_hdev.sc_state & UHIDEV_OPEN)
-		uhidev_close(&sc->sc_hdev);
+	uhidev_close(&sc->sc_hdev);
 
 	if (scc->sc_ibuf != NULL) {
 		free(scc->sc_ibuf, M_USBDEV, scc->sc_ilen);

@@ -1,4 +1,4 @@
-/*	$OpenBSD: if_vio.c,v 1.87 2026/12/07 06:51:37 sf Exp $	*/
+/*	$OpenBSD: if_vio.c,v 1.90 2026/12/11 16:41:07 sf Exp $	*/
 
 /*
  * Copyright (c) 2012 Stefan Fritsch, Alexander Fiveg.
@@ -1132,18 +1132,6 @@ vio_stop(struct ifnet *ifp, int disable)
 		vio_ctrl_mq(sc);
 }
 
-static inline uint16_t
-vio_cksum_update(uint32_t cksum, uint16_t paylen)
-{
-	/* Add payload length */
-	cksum += paylen;
-
-	/* Fold back to 16 bit */
-	cksum += cksum >> 16;
-
-	return (uint16_t)(cksum);
-}
-
 void
 vio_tx_offload(struct virtio_net_hdr *hdr, struct mbuf *m)
 {
@@ -1196,18 +1184,14 @@ vio_tx_offload(struct virtio_net_hdr *hdr, struct mbuf *m)
 	hdr->hdr_len = hdr->csum_start + ext.tcphlen;
 	hdr->gso_size = m->m_pkthdr.ph_mss;
 
+	ether_tso_cksum(&ext, ext.iplen - ext.iphlen);
+
 	if (ext.ip4)
 		hdr->gso_type = VIRTIO_NET_HDR_GSO_TCPV4;
 #ifdef INET6
 	else if (ext.ip6)
 		hdr->gso_type = VIRTIO_NET_HDR_GSO_TCPV6;
 #endif
-
-	/*
-	 * VirtIO-Net needs pseudo header cksum with IP-payload length for TSO
-	 */
-	ext.tcp->th_sum = vio_cksum_update(ext.tcp->th_sum,
-	    htons(ext.iplen - ext.iphlen));
 
 	tcpstat_add(tcps_outpkttso,
 	    (ext.paylen + m->m_pkthdr.ph_mss - 1) / m->m_pkthdr.ph_mss);
@@ -1588,7 +1572,8 @@ vio_rxeof(struct vio_queue *vioq)
 	struct mbuf_list ml = MBUF_LIST_INITIALIZER();
 	struct mbuf *m, *m0 = NULL, *mlast;
 	int r = 0;
-	int slot, len, bufs_left;
+	int slot, bufs_left;
+	uint32_t len;
 	struct virtio_net_hdr *hdr;
 
 	MUTEX_ASSERT_LOCKED(&vioq->viq_rxmtx);
@@ -1603,6 +1588,12 @@ vio_rxeof(struct vio_queue *vioq)
 		vioq->viq_rxmbufs[slot] = NULL;
 		virtio_dequeue_commit(vioq->viq_rxvq, slot);
 		if_rxr_put(&vioq->viq_rxring, 1);
+		if ((m0 == NULL && len < sc->sc_hdr_size) || len > m->m_len) {
+			ifp->if_ierrors++;
+			m_freem(m);
+			m_freemp(&m0);
+			continue;
+		}
 		m->m_len = m->m_pkthdr.len = len;
 		m->m_pkthdr.csum_flags = 0;
 		if (m0 == NULL) {
@@ -1614,9 +1605,17 @@ vio_rxeof(struct vio_queue *vioq)
 				    vioq->viq_ifiq->ifiq_idx;
 				SET(m->m_pkthdr.csum_flags, M_FLOWID);
 			}
-			if (virtio_has_feature(vsc, VIRTIO_NET_F_MRG_RXBUF))
+			if (virtio_has_feature(vsc, VIRTIO_NET_F_MRG_RXBUF)) {
+				if (hdr->num_buffers == 0) {
+					DPRINTF("%s: invalid num_buffers=0\n",
+					    __func__);
+					ifp->if_ierrors++;
+					m_freem(m0);
+					m0 = NULL;
+					continue;
+				}
 				bufs_left = hdr->num_buffers - 1;
-			else
+			} else
 				bufs_left = 0;
 		} else {
 			m->m_flags &= ~M_PKTHDR;
@@ -1743,11 +1742,11 @@ vio_tx_dequeue(struct virtqueue *vq)
 	struct vio_queue *vioq = VIO_VQ2Q(sc, vq);
 	struct mbuf *m;
 	int r = 0;
-	int slot, len, freed = 0;
+	int slot, freed = 0;
 
 	MUTEX_ASSERT_LOCKED(&vioq->viq_txmtx);
 
-	while (virtio_dequeue(vsc, vq, &slot, &len) == 0) {
+	while (virtio_dequeue(vsc, vq, &slot, NULL) == 0) {
 		struct virtio_net_hdr *hdr = &vioq->viq_txhdrs[slot];
 		r++;
 		VIO_DMAMEM_SYNC(vsc, sc, hdr, sc->sc_hdr_size,

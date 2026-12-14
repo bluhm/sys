@@ -1,4 +1,4 @@
-/*	$OpenBSD: ukbd.c,v 1.91 2025/08/14 14:39:44 deraadt Exp $	*/
+/*	$OpenBSD: ukbd.c,v 1.92 2026/12/12 14:53:53 armani Exp $	*/
 /*      $NetBSD: ukbd.c,v 1.85 2003/03/11 16:44:00 augustss Exp $        */
 
 /*
@@ -350,9 +350,8 @@ ukbd_detach(struct device *self, int flags)
 
 	rv = hidkbd_detach(kbd, flags);
 
-	/* The console keyboard does not get a disable call, so check pipe. */
-	if (sc->sc_hdev.sc_state & UHIDEV_OPEN)
-		uhidev_close(&sc->sc_hdev);
+	/* The console keyboard does not get a disable call. */
+	uhidev_close(&sc->sc_hdev);
 
 	return (rv);
 }

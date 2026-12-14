@@ -1,4 +1,4 @@
-/*	$OpenBSD: ucycom.c,v 1.42 2024/05/23 03:21:09 jsg Exp $	*/
+/*	$OpenBSD: ucycom.c,v 1.43 2026/12/12 14:53:53 armani Exp $	*/
 /*	$NetBSD: ucycom.c,v 1.3 2005/08/05 07:27:47 skrll Exp $	*/
 
 /*
@@ -546,8 +546,7 @@ ucycom_detach(struct device *self, int flags)
 		sc->sc_subdev = NULL;
 	}
 
-	if (sc->sc_hdev.sc_state & UHIDEV_OPEN)
-		uhidev_close(&sc->sc_hdev);
+	uhidev_close(&sc->sc_hdev);
 
 	return (0);
 }
