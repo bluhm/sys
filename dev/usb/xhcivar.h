@@ -1,4 +1,4 @@
-/* $OpenBSD: xhcivar.h,v 1.18 2026/12/15 19:15:41 armani Exp $ */
+/* $OpenBSD: xhcivar.h,v 1.20 2026/12/22 20:19:43 armani Exp $ */
 
 /*
  * Copyright (c) 2014 Martin Pieuchot
@@ -21,9 +21,10 @@
 
 /* Default command execution time (implementation defined). */
 #define	XHCI_CMD_TIMEOUT	MSEC_TO_NSEC(500)
+#define	XHCI_ADDR_TIMEOUT	MSEC_TO_NSEC(1000)
 
 #define	XHCI_MAX_CMDS		(16 * 1)
-#define	XHCI_MAX_EVTS		(16 * 13)
+#define	XHCI_MAX_EVTS		(16 * 64)
 #define	XHCI_MAX_XFER		(16 * 16)
 #define	XHCI_RING_CACHE		16
 
