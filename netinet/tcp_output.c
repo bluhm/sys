@@ -1,4 +1,4 @@
-/*	$OpenBSD: tcp_output.c,v 1.160 2026/12/07 20:13:43 jan Exp $	*/
+/*	$OpenBSD: tcp_output.c,v 1.161 2026/12/23 09:34:23 bluhm Exp $	*/
 /*	$NetBSD: tcp_output.c,v 1.16 1997/06/03 16:17:09 kml Exp $	*/
 
 /*
