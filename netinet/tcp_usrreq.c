@@ -1,4 +1,4 @@
-/*	$OpenBSD: tcp_usrreq.c,v 1.257 2026/12/17 17:40:49 mvs Exp $	*/
+/*	$OpenBSD: tcp_usrreq.c,v 1.258 2026/12/26 17:33:20 bluhm Exp $	*/
 /*	$NetBSD: tcp_usrreq.c,v 1.20 1996/02/13 23:44:16 christos Exp $	*/
 
 /*
