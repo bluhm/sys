@@ -439,9 +439,9 @@ tcp_timer_persist(void *arg)
 		goto out;
 	}
 	tcp_setpersist(tp);
-	tp->t_force = 1;
+	SET(tp->t_flags, TF_FORCEDATA);
 	(void) tcp_output(tp);
-	tp->t_force = 0;
+	CLR(tp->t_flags, TF_FORCEDATA);
 	if (otp)
 		tcp_trace(TA_TIMER, ostate, tp, otp, NULL, TCPT_PERSIST, 0);
  out:
