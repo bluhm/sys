@@ -1,4 +1,4 @@
-/*	$OpenBSD: pf_ioctl.c,v 1.443 2026/12/25 23:41:59 sashan Exp $ */
+/*	$OpenBSD: pf_ioctl.c,v 1.444 2026/12/26 11:14:06 bluhm Exp $ */
 
 /*
  * Copyright (c) 2001 Daniel Hartmeier
