@@ -40,13 +40,7 @@
 
 #include <net/pfvar.h>
 
-/*
- * Locks used to protect data:
- *	a	atomic
- */
-
 struct	inpcbtable	divb6table;
-struct	cpumem		*div6counters;
 
 const struct pr_usrreqs divert6_usrreqs = {
 	.pru_attach	= divert6_attach,
@@ -66,7 +60,6 @@ void
 divert6_init(void)
 {
 	in_pcbinit(&divb6table, DIVERT_HASHSIZE);
-	div6counters = counters_alloc(divs_ncounters);
 }
 
 int
