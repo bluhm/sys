@@ -1021,7 +1021,7 @@ findpcb:
 				tcp_update_sndspace(tp);
 				if (sb_notify(&so->so_snd))
 					sowwakeup(so);
-				if (so->so_snd.sb_cc || needoutput)
+				if (so->so_snd.sb_cc)
 					(void) tcp_output(tp);
 				if (solocked != NULL)
 					*solocked = so;
@@ -1072,7 +1072,7 @@ findpcb:
 				mtx_leave(&so->so_rcv.sb_mtx);
 			}
 			sorwakeup(so);
-			if (ISSET(tp->t_flags, TF_ACKNOW) || needoutput)
+			if (tp->t_flags & TF_ACKNOW)
 				(void) tcp_output(tp);
 			if (solocked != NULL)
 				*solocked = so;
@@ -2062,7 +2062,7 @@ dodata:							/* XXX */
 	/*
 	 * Return any desired output.
 	 */
-	if (ISSET(tp->t_flags, TF_ACKNOW) || needoutput)
+	if (needoutput || (tp->t_flags & TF_ACKNOW))
 		(void) tcp_output(tp);
 	if (solocked != NULL)
 		*solocked = so;
