@@ -1,4 +1,4 @@
-/*      $OpenBSD: ip6_divert.c,v 1.111 2026/12/07 20:13:43 jan Exp $ */
+/*      $OpenBSD: ip6_divert.c,v 1.112 2026/12/26 12:58:24 bluhm Exp $ */
 
 /*
  * Copyright (c) 2009 Michele Marchetto <michele@openbsd.org>
