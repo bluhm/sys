@@ -1,4 +1,4 @@
-/*	$OpenBSD: tcp_var.h,v 1.198 2026/12/26 17:33:20 bluhm Exp $	*/
+/*	$OpenBSD: tcp_var.h,v 1.199 2026/12/27 12:13:07 bluhm Exp $	*/
 /*	$NetBSD: tcp_var.h,v 1.17 1996/02/13 23:44:24 christos Exp $	*/
 
 /*
