@@ -1,4 +1,4 @@
-/*	$OpenBSD: tcp_subr.c,v 1.217 2026/11/23 14:51:29 bluhm Exp $	*/
+/*	$OpenBSD: tcp_subr.c,v 1.218 2026/12/28 13:04:43 bluhm Exp $	*/
 /*	$NetBSD: tcp_subr.c,v 1.22 1996/02/13 23:44:00 christos Exp $	*/
 
 /*
