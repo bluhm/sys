@@ -1,4 +1,4 @@
-/*	$OpenBSD: vfs_init.c,v 1.44 2024/05/20 09:11:21 mvs Exp $	*/
+/*	$OpenBSD: vfs_init.c,v 1.46 2026/12/28 14:51:15 mvs Exp $	*/
 /*	$NetBSD: vfs_init.c,v 1.6 1996/02/09 19:00:58 christos Exp $	*/
 
 /*
@@ -44,6 +44,11 @@
 #include <sys/vnode.h>
 #include <sys/pool.h>
 
+/*
+ * Locks used to protect data:
+ *	I	immutable after creation
+ */
+
 struct pool namei_pool;
 
 /* This defines the root filesystem. */
@@ -51,10 +56,8 @@ struct vnode *rootvnode;
 
 /* Set up the filesystem operations for vnodes. */
 static struct vfsconf vfsconflist[] = {
-#ifdef FFS
         { &ffs_vfsops, MOUNT_FFS, 1, 0, MNT_LOCAL | MNT_SWAPPABLE,
 	    sizeof(struct ufs_args) },
-#endif
 
 #ifdef MFS
         { &mfs_vfsops, MOUNT_MFS, 3, 0, MNT_LOCAL,
@@ -107,7 +110,7 @@ static struct vfsconf vfsconflist[] = {
  * Initially the size of the list, vfsinit will set maxvfsconf
  * to the highest defined type number.
  */
-int maxvfsconf = sizeof(vfsconflist) / sizeof(struct vfsconf);
+int maxvfsconf = sizeof(vfsconflist) / sizeof(struct vfsconf);	/* [I] */
 
 /* Initialize the vnode structures and initialize each file system type. */
 void

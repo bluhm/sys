@@ -1,4 +1,4 @@
-/*	$OpenBSD: uvm_fault.c,v 1.174 2026/11/22 01:40:01 gnezdo Exp $	*/
+/*	$OpenBSD: uvm_fault.c,v 1.176 2026/12/29 13:55:29 kettenis Exp $	*/
 /*	$NetBSD: uvm_fault.c,v 1.51 2000/08/06 00:22:53 thorpej Exp $	*/
 
 /*
@@ -636,6 +636,9 @@ uvm_fault(vm_map_t orig_map, vaddr_t vaddr, vm_fault_t fault_type,
 		} else {
 			struct uvm_object *uobj = ufi.entry->object.uvm_obj;
 
+			if (uobj != NULL)
+				uobj->pgops->pgo_reference(uobj);
+			
 			/*
 			 * if the desired page is not shadowed by the amap and
 			 * we have a backing object, then we check to see if
@@ -656,6 +659,9 @@ uvm_fault(vm_map_t orig_map, vaddr_t vaddr, vm_fault_t fault_type,
 				/* case 2: fault on backing obj or zero fill */
 				error = uvm_fault_lower(&ufi, &flt, pages);
 			}
+
+			if (uobj != NULL)
+				uobj->pgops->pgo_detach(uobj);
 		}
 	}
 
@@ -1473,7 +1479,10 @@ uvm_fault_lower(struct uvm_faultinfo *ufi, struct uvm_faultctx *flt,
 			atomic_clearbits_int(&pg->pg_flags,
 			    PG_BUSY|PG_FAKE|PG_WANTED);
 			UVM_PAGE_OWN(pg, NULL);
+			uvm_pagefree(pg);
 			uvmfault_unlockall(ufi, amap, uobj);
+			anon->an_lock = NULL;
+			anon->an_ref--;
 			uvm_anfree(anon);
 			counters_inc(uvmexp_counters, flt_noamap);
 
