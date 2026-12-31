@@ -1236,6 +1236,8 @@ udp_send(struct socket *so, struct mbuf *m, struct mbuf *addr,
 
 	if (inp == NULL) {
 		/* PCB could be destroyed, but socket still spliced. */
+		m_freem(control);
+		m_freem(m);
 		return (EINVAL);
 	}
 
