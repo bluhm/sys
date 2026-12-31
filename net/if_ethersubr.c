@@ -1,4 +1,4 @@
-/*	$OpenBSD: if_ethersubr.c,v 1.310 2026/12/07 20:13:43 jan Exp $	*/
+/*	$OpenBSD: if_ethersubr.c,v 1.311 2026/12/31 13:14:45 bluhm Exp $	*/
 /*	$NetBSD: if_ethersubr.c,v 1.19 1996/05/07 02:40:30 thorpej Exp $	*/
 
 /*
