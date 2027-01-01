@@ -1,4 +1,4 @@
-/*	$OpenBSD: udf_vfsops.c,v 1.76 2026/11/14 22:28:44 kirill Exp $	*/
+/*	$OpenBSD: udf_vfsops.c,v 1.79 2027/01/01 00:11:26 gnezdo Exp $	*/
 
 /*
  * Copyright (c) 2001, 2002 Scott Long <scottl@freebsd.org>
@@ -76,6 +76,7 @@ struct pool unode_pool;
 struct pool udf_ds_pool;
 
 int udf_find_partmaps(struct umount *, struct logvol_desc *);
+int udf_fentry_sizes(uint32_t, void *, uint32_t *, uint32_t *, uint32_t *);
 int udf_get_vpartmap(struct umount *, struct part_map_virt *);
 int udf_get_spartmap(struct umount *, struct part_map_spare *);
 int udf_get_mpartmap(struct umount *, struct part_map_meta *);
@@ -217,14 +218,13 @@ udf_mountfs(struct vnode *devvp, struct mount *mp, uint32_t lb, struct proc *p)
 	struct part_desc *pd;
 	struct logvol_desc *lvd;
 	struct fileset_desc *fsd;
-	struct extfile_entry *xfentry;
-	struct file_entry *fentry;
-	uint32_t sector, size, mvds_start, mvds_end;
+	uint32_t sector, mvds_start, mvds_end;
 	uint32_t fsd_offset = 0;
 	uint16_t part_num = 0, fsd_part = 0;
 	int error = EINVAL;
 	int logvol_found = 0, part_found = 0, fsd_found = 0;
 	int bsize;
+	uint32_t lb_size, hdr, l_ea, l_ad;
 
 	/*
 	 * Disallow multiple mounts of the same device.
@@ -290,7 +290,15 @@ udf_mountfs(struct vnode *devvp, struct mount *mp, uint32_t lb, struct proc *p)
 		}
 		lvd = (struct logvol_desc *)bp->b_data;
 		if (!udf_checktag(&lvd->tag, TAGID_LOGVOL)) {
-			ump->um_bsize = letoh32(lvd->lb_size);
+			lb_size = letoh32(lvd->lb_size);
+			if (lb_size < DEV_BSIZE || lb_size > MAXBSIZE ||
+			    !powerof2(lb_size)) {
+				printf("Invalid logical block size %u\n",
+				    lb_size);
+				error = EINVAL;
+				goto bail;
+			}
+			ump->um_bsize = lb_size;
 			ump->um_bmask = ump->um_bsize - 1;
 			ump->um_bshift = ffs(ump->um_bsize) - 1;
 			fsd_part = letoh16(lvd->_lvd_use.fsd_loc.loc.part_num);
@@ -327,18 +335,16 @@ udf_mountfs(struct vnode *devvp, struct mount *mp, uint32_t lb, struct proc *p)
 			error = EINVAL;
 			goto bail;
 		}
-		xfentry = (struct extfile_entry *)bp->b_data;
-		fentry = (struct file_entry *)bp->b_data;
-		if (udf_checktag(&xfentry->tag, TAGID_EXTFENTRY) == 0)
-			la = (struct long_ad *)&xfentry->data[letoh32(xfentry->l_ea)];
-		else if (udf_checktag(&fentry->tag, TAGID_FENTRY) == 0)
-			la = (struct long_ad *)&fentry->data[letoh32(fentry->l_ea)];
-		else {
-			printf("Invalid Metadata File FE @ sector %d! (tag.id %d)\n",
-			    sector, fentry->tag.id);
+		error = udf_fentry_sizes(ump->um_bsize, bp->b_data, &hdr, &l_ea,
+		    &l_ad);
+		if (error ||
+		    l_ea > ump->um_bsize - hdr - sizeof(struct long_ad)) {
+			printf("Invalid Metadata File FE @ sector %d!\n",
+			    sector);
 			error = EINVAL;
 			goto bail;
 		}
+		la = (struct long_ad *)((char *)bp->b_data + hdr + l_ea);
 		ump->um_meta_start = letoh32(la->loc.lb_num);
 		ump->um_meta_len = letoh32(la->len);
 		if (bp != NULL) {
@@ -402,22 +408,21 @@ udf_mountfs(struct vnode *devvp, struct mount *mp, uint32_t lb, struct proc *p)
 	 * Find the file entry for the root directory.
 	 */
 	sector = letoh32(ump->um_root_icb.loc.lb_num);
-	size = letoh32(ump->um_root_icb.len);
 	udf_vat_map(ump, &sector);
-	if ((error = udf_readlblks(ump, sector, size, &bp)) != 0) {
+	if ((error = RDSECTOR(devvp, sector, ump->um_bsize, &bp)) != 0) {
 		printf("Cannot read sector %d\n", sector);
 		goto bail;
 	}
 
-	xfentry = (struct extfile_entry *)bp->b_data;
-	fentry = (struct file_entry *)bp->b_data;
-	error = udf_checktag(&xfentry->tag, TAGID_EXTFENTRY);
+	/*
+	 * Check the root as udf_vget() will: a root it rejects would leave
+	 * a mount that cannot be looked up, hence cannot be unmounted.
+	 */
+	error = udf_fentry_sizes(ump->um_bsize, bp->b_data, &hdr, &l_ea, &l_ad);
 	if (error) {
-	    	error = udf_checktag(&fentry->tag, TAGID_FENTRY);
-		if (error) {
-			printf("Invalid root file entry!\n");
-			goto bail;
-		}
+		printf("Invalid root file entry!\n");
+		error = EINVAL;
+		goto bail;
 	}
 
 	brelse(bp);
@@ -429,6 +434,7 @@ udf_mountfs(struct vnode *devvp, struct mount *mp, uint32_t lb, struct proc *p)
 
 bail:
 	if (ump != NULL) {
+		free(ump->um_stbl, M_UDFMOUNT, 0);
 		hashfree(ump->um_hashtbl, UDF_HASHTBLSIZE, M_UDFMOUNT);
 		free(ump, M_UDFMOUNT, 0);
 		mp->mnt_data = NULL;
@@ -549,9 +555,8 @@ udf_vget(struct mount *mp, ino_t ino, struct vnode **vpp)
 	struct proc *p;
 	struct vnode *vp;
 	struct unode *up;
-	struct extfile_entry *xfe;
-	struct file_entry *fe;
 	uint32_t sector;
+	uint32_t l_ea, l_ad, hdr;
 	int error, size;
 
 	if (ino > (udfino_t)-1)
@@ -588,37 +593,24 @@ udf_vget(struct mount *mp, ino_t ino, struct vnode **vpp)
 		return (error);
 	}
 
-	xfe = (struct extfile_entry *)bp->b_data;
-	fe = (struct file_entry *)bp->b_data;
-	error = udf_checktag(&xfe->tag, TAGID_EXTFENTRY);
-	if (error == 0) {
-		size = letoh32(xfe->l_ea) + letoh32(xfe->l_ad);
-	} else {
-		error = udf_checktag(&fe->tag, TAGID_FENTRY);
-		if (error) {
-			printf("Invalid file entry!\n");
-			pool_put(&unode_pool, up);
-			if (bp != NULL)
-				brelse(bp);
-			return (ENOMEM);
-		} else
-			size = letoh32(fe->l_ea) + letoh32(fe->l_ad);
+	error = udf_fentry_sizes(ump->um_bsize, bp->b_data, &hdr, &l_ea, &l_ad);
+	if (error) {
+		printf("Invalid file entry size!\n");
+		pool_put(&unode_pool, up);
+		brelse(bp);
+		return (EINVAL);
 	}
+	size = l_ea + l_ad + hdr;
 
-	/* Allocate max size of FE/XFE. */
-	up->u_fentry = malloc(size + UDF_EXTFENTRY_SIZE, M_UDFFENTRY, M_NOWAIT | M_ZERO);
+	/* Allocate the right size. */
+	up->u_fentry = malloc(size, M_UDFFENTRY, M_NOWAIT | M_ZERO);
 	if (up->u_fentry == NULL) {
 		pool_put(&unode_pool, up);
-		if (bp != NULL)
-			brelse(bp);
+		brelse(bp);
 		return (ENOMEM); /* Cannot allocate file entry block */
 	}
 
-	if (udf_checktag(&xfe->tag, TAGID_EXTFENTRY) == 0)
-		bcopy(bp->b_data, up->u_fentry, size + UDF_EXTFENTRY_SIZE);
-	else
-		bcopy(bp->b_data, up->u_fentry, size + UDF_FENTRY_SIZE);
-	
+	bcopy(bp->b_data, up->u_fentry, size);
 	brelse(bp);
 	bp = NULL;
 
@@ -790,6 +782,36 @@ udf_get_mpartmap(struct umount *ump, struct part_map_meta *pmm)
 {
 	ump->um_flags |= UDF_MNT_USES_META;
 	ump->um_meta_start = pmm->meta_file_lbn;
+	return (0);
+}
+
+/*
+ * Check that data holds a file entry or an extended file entry whose
+ * extended attribute and allocation descriptor areas fit in one logical
+ * block, and return its header size and the lengths of both areas.
+ * Return EINVAL on bad tag or the areas overrun the block.
+ */
+int
+udf_fentry_sizes(uint32_t um_bsize, void *data, uint32_t *hdr,
+    uint32_t *l_ea, uint32_t *l_ad)
+{
+	struct extfile_entry *xfe = data;
+	struct file_entry *fe = data;
+
+	if (udf_checktag(&xfe->tag, TAGID_EXTFENTRY) == 0) {
+		*hdr = UDF_EXTFENTRY_SIZE;
+		*l_ea = letoh32(xfe->l_ea);
+		*l_ad = letoh32(xfe->l_ad);
+	} else if (udf_checktag(&fe->tag, TAGID_FENTRY) == 0) {
+		*hdr = UDF_FENTRY_SIZE;
+		*l_ea = letoh32(fe->l_ea);
+		*l_ad = letoh32(fe->l_ad);
+	} else
+		return (EINVAL);
+
+	if (*l_ea > um_bsize - *hdr || *l_ad > um_bsize - *hdr - *l_ea)
+		return (EINVAL);
+
 	return (0);
 }
 
