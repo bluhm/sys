@@ -1,4 +1,4 @@
-/*	$OpenBSD: utvfu.c,v 1.27 2026/12/22 12:19:59 mglocker Exp $ */
+/*	$OpenBSD: utvfu.c,v 1.29 2027/01/02 06:45:50 mglocker Exp $ */
 /*
  * Copyright (c) 2013 Lubomir Rintel
  * Copyright (c) 2013 Federico Simoncelli
@@ -955,6 +955,9 @@ utvfu_detach(struct device *self, int flags)
 	/* Wait for outstanding requests to complete */
 	usbd_delay_ms(sc->sc_udev, UTVFU_NFRAMES_MAX); /* XXX meh? */
 
+	/* wake up dqbuf, it sees the dying device */
+	wakeup(sc);
+
 	if (sc->sc_videodev != NULL)
 		rv = config_detach(sc->sc_videodev, flags);
 
@@ -1517,7 +1520,8 @@ utvfu_vs_alloc_frame(struct utvfu_softc *sc)
 	struct utvfu_frame_buf *fb = &sc->sc_fb;
 
 	fb->size = sc->sc_max_frame_sz;
-	fb->buf = malloc(fb->size, M_USBDEV, M_NOWAIT);
+	fb->buf = km_alloc(round_page(fb->size), &kv_any, &kp_dirty,
+	    &kd_nowait);
 	if (fb->buf == NULL) {
 		printf("%s: can't allocate frame buffer!\n", DEVNAME(sc));
 		return (ENOMEM);
@@ -1541,7 +1545,7 @@ utvfu_vs_free_frame(struct utvfu_softc *sc)
 	size_t mmap_bufsz;
 
 	if (fb->buf != NULL) {
-		free(fb->buf, M_USBDEV, fb->size);
+		km_free(fb->buf, round_page(fb->size), &kv_any, &kp_dirty);
 		fb->buf = NULL;
 	}
 
@@ -1551,7 +1555,7 @@ utvfu_vs_free_frame(struct utvfu_softc *sc)
 		sc->sc_mmap_buffer = NULL;
 		sc->sc_mmap_bufsz = 0;
 		video_mmap_revoke(mmap_buffer, mmap_bufsz);
-		free(mmap_buffer, M_USBDEV, mmap_bufsz);
+		km_free(mmap_buffer, mmap_bufsz, &kv_any, &kp_zero);
 		memset(sc->sc_mmap, 0, sizeof(sc->sc_mmap));
 	}
 
@@ -1675,7 +1679,8 @@ utvfu_reqbufs(void *v, struct v4l2_requestbuffers *rb)
 		return (ENOMEM);
 	sc->sc_mmap_bufsz *= sc->sc_mmap_count;
 	sc->sc_mmap_bufsz = round_page(sc->sc_mmap_bufsz); /* page align */
-	sc->sc_mmap_buffer = malloc(sc->sc_mmap_bufsz, M_USBDEV, M_NOWAIT);
+	sc->sc_mmap_buffer = km_alloc(sc->sc_mmap_bufsz, &kv_any, &kp_zero,
+	    &kd_nowait);
 	if (sc->sc_mmap_buffer == NULL) {
 		printf("%s: can't allocate mmap buffer!\n", DEVNAME(sc));
 		return (ENOMEM);
@@ -1765,7 +1770,10 @@ utvfu_dqbuf(void *v, struct v4l2_buffer *dqb)
 	 * thread may take the frame first, so check the queue again.
 	 */
 	while (SIMPLEQ_EMPTY(&sc->sc_mmap_q)) {
-		error = tsleep_nsec(sc, PCATCH, "vid_mmap", SEC_TO_NSEC(10));
+		if (usbd_is_dying(sc->sc_udev))
+			return (EIO);
+		/* no PCATCH: a stopped process would block detach */
+		error = tsleep_nsec(sc, PWAIT, "vid_mmap", SEC_TO_NSEC(10));
 		if (error == EWOULDBLOCK)
 			return (EINVAL);
 		if (error)

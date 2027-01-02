@@ -1,4 +1,4 @@
-/*	$OpenBSD: uvideo.c,v 1.271 2026/12/22 12:19:59 mglocker Exp $ */
+/*	$OpenBSD: uvideo.c,v 1.273 2027/01/02 06:45:50 mglocker Exp $ */
 
 /*
  * Copyright (c) 2008 Robert Nagy <robert@openbsd.org>
@@ -730,6 +730,9 @@ uvideo_detach(struct device *self, int flags)
 {
 	struct uvideo_softc *sc = (struct uvideo_softc *)self;
 	int rv = 0;
+
+	/* wake up dqbuf, it sees the dying device */
+	wakeup(sc);
 
 	if (sc->sc_videodev != NULL)
 		rv = config_detach(sc->sc_videodev, flags);
@@ -2219,7 +2222,8 @@ uvideo_vs_alloc_frame(struct uvideo_softc *sc)
 		return (USBD_NOMEM);
 	}
 
-	fb->buf = malloc(fb->buf_size, M_USBDEV, M_NOWAIT);
+	fb->buf = km_alloc(round_page(fb->buf_size), &kv_any, &kp_dirty,
+	    &kd_nowait);
 	if (fb->buf == NULL) {
 		printf("%s: can't allocate frame buffer!\n", DEVNAME(sc));
 		return (USBD_NOMEM);
@@ -2247,7 +2251,7 @@ uvideo_vs_free_frame(struct uvideo_softc *sc)
 	size_t mmap_buffer_size;
 
 	if (fb->buf != NULL) {
-		free(fb->buf, M_USBDEV, fb->buf_size);
+		km_free(fb->buf, round_page(fb->buf_size), &kv_any, &kp_dirty);
 		fb->buf = NULL;
 	}
 
@@ -2257,7 +2261,7 @@ uvideo_vs_free_frame(struct uvideo_softc *sc)
 		sc->sc_mmap_buffer = NULL;
 		sc->sc_mmap_buffer_size = 0;
 		video_mmap_revoke(mmap_buffer, mmap_buffer_size);
-		free(mmap_buffer, M_USBDEV, mmap_buffer_size);
+		km_free(mmap_buffer, mmap_buffer_size, &kv_any, &kp_zero);
 	}
 
 	while (!SIMPLEQ_EMPTY(&sc->sc_mmap_q))
@@ -4076,7 +4080,8 @@ uvideo_reqbufs(void *v, struct v4l2_requestbuffers *rb)
 	}
 	buf_size_total = sc->sc_mmap_count * buf_size;
 	buf_size_total = round_page(buf_size_total); /* page align buffer */
-	sc->sc_mmap_buffer = malloc(buf_size_total, M_USBDEV, M_NOWAIT);
+	sc->sc_mmap_buffer = km_alloc(buf_size_total, &kv_any, &kp_zero,
+	    &kd_nowait);
 	if (sc->sc_mmap_buffer == NULL) {
 		printf("%s: can't allocate mmap buffer!\n", DEVNAME(sc));
 		sc->sc_mmap_count = 0;
@@ -4173,7 +4178,10 @@ uvideo_dqbuf(void *v, struct v4l2_buffer *dqb)
 	 * thread may take the frame first, so check the queue again.
 	 */
 	while (SIMPLEQ_EMPTY(&sc->sc_mmap_q)) {
-		error = tsleep_nsec(sc, PCATCH, "vid_mmap", SEC_TO_NSEC(10));
+		if (usbd_is_dying(sc->sc_udev))
+			return (EIO);
+		/* no PCATCH: a stopped process would block detach */
+		error = tsleep_nsec(sc, PWAIT, "vid_mmap", SEC_TO_NSEC(10));
 		if (error == EWOULDBLOCK)
 			return (EINVAL);
 		if (error)
